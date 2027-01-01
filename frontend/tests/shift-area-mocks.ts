@@ -221,7 +221,7 @@ export async function installShiftArea(page: Page, o: AreaOpts = {}): Promise<Ar
     const latest = { id: 'h2', created_at: '2026-12-29T05:00:00Z', window: { from: '2026-12-28T21:00:00Z', to: '2026-12-29T05:00:00Z', minutes: 480 }, author: { name: name('u-rotem'), me: false }, notes: 'לילה שקט. תאורת הכניסה בשער הצפוני כבויה.', items: ['תאורת הכניסה כבויה'], closed: [], previous_id: 'h1',
       reads: [{ name: name('u-shay'), me: false, at: '2026-12-29T05:04:00Z' }], state: o.due ? 'waiting' : 'read', read_by_me: !o.due, can_read: !!o.due, summary_available: true };
     if (p === 'pending') return json(route, { enabled: true, pending: false, latest_id: 'h2' });
-    if (p === 'current') return json(route, { zone: ZONE, access: 'site', previous: null, latest, pending: false, draft: { from: '2026-12-29T05:00:00Z', source: 'last_handover', default_hours: 12, items: ['תאורת הכניסה כבויה'], previous_id: 'h2' } });
+    if (p === 'current') return json(route, { zone: ZONE, access: 'site', previous: null, latest, pending: !!o.due, draft: { from: '2026-12-29T05:00:00Z', source: 'last_handover', default_hours: 12, items: ['תאורת הכניסה כבויה'], previous_id: 'h2' } });
     if (p === 'settings') return json(route, { values: { enabled: true, default_hours: 12, keep_days: 90 }, ranges: { hours: [8, 12, 24], keep_days: { min: 7, max: 365 } } });
     if (p === 'delivery') return json(route, { config: { enabled: false, when: 'handover', at: '07:00', unattended: false, email_users: [], whatsapp_users: [] }, problems: ['no_recipients'], email_ready: true, recipients: [], ineligible: 0, zone: ZONE, next_send: null, shift_hours: 12, last: null, last_test: null, me: { email: null, whatsapp: 'no_address' } });
     return err(route, 404, 'not_found');

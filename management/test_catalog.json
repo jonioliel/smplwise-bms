@@ -43679,7 +43679,7 @@
     "environment": null,
     "evidence": [],
     "executed_at": null,
-    "notes": "Registered 2026-12-31 for 2.87.1."
+    "notes": "Registered 2026-12-31 for 2.87.1. 2027-01-01: moved to 2.88."
   },
   {
     "id": "AT-FLAKY-WALL-PLAN-2880-1",
@@ -43751,7 +43751,7 @@
     "environment": null,
     "evidence": [],
     "executed_at": null,
-    "notes": "Registered 2026-12-31 for 2.87.1."
+    "notes": "Registered 2026-12-31 for 2.87.1. 2027-01-01: moved to 2.88."
   },
   {
     "id": "AT-SPECS-SKIP-SILENT-2880-1",
@@ -43776,5 +43776,347 @@
     "evidence": [],
     "executed_at": null,
     "notes": "Registered 2026-12-31 for the version after 2.87.1."
+  },
+  {
+    "id": "AT-RELEASE-2871-TRAIN-1",
+    "requirement_ids": [
+      "R-RELEASE-2871-TRAIN-1"
+    ],
+    "task_ids": [
+      "RELEASE-2871-TRAIN"
+    ],
+    "title": "The full release gate of 2.87.1 and the publish",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "bash scripts/gate/release_gate2.sh pilot/TRAIN-2871 --full"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-MAP-NEW-PLAN-2871-1",
+    "requirement_ids": [
+      "R-MAP-NEW-PLAN-2871-1"
+    ],
+    "task_ids": [
+      "MAP-NEW-PLAN-2871"
+    ],
+    "title": "A plan that is published while the map is being read is not missed",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-map-live-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-METER-PAGE-SPECS-2871-1",
+    "requirement_ids": [
+      "R-METER-PAGE-SPECS-2871-1"
+    ],
+    "task_ids": [
+      "METER-PAGE-SPECS-2871"
+    ],
+    "title": "The test of the page of a meter presses the tab of the chart",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meter-control-pages-2780.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-PAGE-FIT-SETTLES-2871-1",
+    "requirement_ids": [
+      "R-PAGE-FIT-SETTLES-2871-1"
+    ],
+    "task_ids": [
+      "PAGE-FIT-SETTLES-2871"
+    ],
+    "title": "The measured pages always come to rest",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-page-settles-2871.spec.ts tests/unit-page-keeps-row-2880.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-PAGE-KEEPS-ROW-2880-1",
+    "requirement_ids": [
+      "R-PAGE-KEEPS-ROW-2880-1"
+    ],
+    "task_ids": [
+      "PAGE-KEEPS-ROW-2880"
+    ],
+    "title": "The shared lists keep the row a person turned to",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-page-keeps-row-2880.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-PLACE-NAME-FLOORS-2880-1",
+    "requirement_ids": [
+      "R-PLACE-NAME-FLOORS-2880-1"
+    ],
+    "task_ids": [
+      "PLACE-NAME-FLOORS-2880"
+    ],
+    "title": "Who names a floor that is linked to no floor of the map",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_place_names_2860.py smplwise_vms/backend/tests/test_place_names_who_2860.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-ROW-UNDER-FINGER-2880-1",
+    "requirement_ids": [
+      "R-ROW-UNDER-FINGER-2880-1"
+    ],
+    "task_ids": [
+      "ROW-UNDER-FINGER-2880"
+    ],
+    "title": "A press never acknowledges an alert that just came under the finger",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-row-under-finger-2880.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-SCREEN-FIXES-2880-1",
+    "requirement_ids": [
+      "R-SCREEN-FIXES-2880-1"
+    ],
+    "task_ids": [
+      "SCREEN-FIXES-2880"
+    ],
+    "title": "Rows that stay when a screen is turned, a save without an answer, a sentence that was not true",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_schedule_unknown_2830.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-safety-link-2870.spec.ts tests/unit-schedule-save-unanswered-2880.spec.ts tests/unit-shift-keep-rows-2880.spec.ts tests/unit-shift-now-low-2880.spec.ts",
+      "cd frontend && npx playwright test tests/schedule-unknown-2830.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-SMALL-LEFTOVERS-2880-1",
+    "requirement_ids": [
+      "R-SMALL-LEFTOVERS-2880-1"
+    ],
+    "task_ids": [
+      "SMALL-LEFTOVERS-2880"
+    ],
+    "title": "The last row of the meter overview is whole on a wide touch screen",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_place_names_2860.py",
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-meters-touch-rows-2880.spec.ts tests/unit-meters-width-pages-2820.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-STEADY-SPECS-2880-1",
+    "requirement_ids": [
+      "R-STEADY-SPECS-2880-1"
+    ],
+    "task_ids": [
+      "STEADY-SPECS-2880"
+    ],
+    "title": "Specs that failed now and then beside other work",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test tests/evidence-mb-home-2500.spec.ts tests/evidence-tenants-payments-2690.spec.ts tests/layout-alarm-state-full-2870.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-TABLE-MARK-2880-1",
+    "requirement_ids": [
+      "R-TABLE-MARK-2880-1"
+    ],
+    "task_ids": [
+      "TABLE-MARK-2880"
+    ],
+    "title": "The mark of the keyboard in the shared table belongs to an item",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-table-mark-2880.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-BOARD-CLOCK-TEST-2871-1",
+    "requirement_ids": [
+      "R-BOARD-CLOCK-TEST-2871-1"
+    ],
+    "task_ids": [
+      "BOARD-CLOCK-TEST-2871"
+    ],
+    "title": "A test that compared two readings of the board fell when a second passed between them; a test only",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "python -m pytest smplwise_vms/backend/tests/test_tickets_list_statement_guard.py"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
+  },
+  {
+    "id": "AT-LANDING-KEEPS-CHOICE-2871-1",
+    "requirement_ids": [
+      "R-LANDING-KEEPS-CHOICE-2871-1"
+    ],
+    "task_ids": [
+      "LANDING-KEEPS-CHOICE-2871"
+    ],
+    "title": "A screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880; its document is `LANDING-KEEPS-CHOICE-2880.md`",
+    "kind": "unit/integration",
+    "preconditions": [
+      "Build tied to a recorded commit"
+    ],
+    "procedure": [
+      "cd frontend && npx playwright test -c playwright.unit.config.ts tests/unit-onboarding-2530.spec.ts",
+      "cd frontend && npx playwright test tests/landing-keeps-choice-2880.spec.ts"
+    ],
+    "expected": "All tests pass",
+    "status": "PASS",
+    "commit": "ff9914056",
+    "environment": "release gate, Linux runner",
+    "evidence": [
+      "docs/changes/RELEASE-2871-TRAIN.md section 8; tag v2.87.1"
+    ],
+    "executed_at": "2027-01-01",
+    "notes": "Registered 2027-01-01 for 2.87.1. | 2027-01-01: PASS recorded from the release gate at ff9914056."
   }
 ]

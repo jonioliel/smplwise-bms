@@ -81,13 +81,13 @@ export function handoverPage(h: ShiftHandover, zone: string, page: DetailPage, l
   </div>`;
 }
 
-/** The screen's card: notes and items clamped to fit (`maxItems` items, then "ועוד N"). `brief`: only what was handed over, without who read it already. */
+/** The screen's card: notes and items clamped to fit (`maxItems` items, then "ועוד N"; 0: how many there are, and none of them). `brief`: only what was handed over, without who read it already. */
 export function handoverView(h: ShiftHandover, zone: string, o: { maxItems?: number; brief?: boolean } = {}): TemplateResult {
   const shown = h.items.slice(0, o.maxItems ?? 4);
   return html`<div class="hv" data-clamp data-handover=${h.id}>
     ${metaLine(h, zone)}
     <p class="hv-notes" ?data-empty=${!h.notes} dir=${h.notes ? 'auto' : nothing} data-notes>${h.notes || sh('noNotes')}</p>
-    ${h.items.length
+    ${h.items.length && !shown.length ? html`<p class="hv-h" data-count>${sh('itemsTitle')}: ${h.items.length}</p>` : h.items.length
       ? html`<h4 class="hv-h">${sh('itemsTitle')}</h4>
           <ul class="hv-items" data-items>${shown.map((it) => html`<li><span dir="auto">${it}</span></li>`)}</ul>
           ${h.items.length > shown.length ? html`<p class="hv-more" data-more>${sh('moreItems', { n: h.items.length - shown.length })}</p>` : nothing}`

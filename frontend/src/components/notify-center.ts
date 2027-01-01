@@ -1,7 +1,9 @@
 import { NO_TRAP, removeLayer, syncLayer, takesEscape } from './modal-stack';
+import { PressSettle } from './press-settle';
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { repeat } from 'lit/directives/repeat.js';
 import {
   CATEGORY_LABEL, DOOR_OPEN_IDLE, centerBanners, centerPresentation, doorOpenQuestion, hasDeliveryProblem, layoutInbox, notify, reduceDoorOpen, runDoorOpen,
   type Category, type DoorOpenState, type InboxFilter, type Notification,
@@ -68,6 +70,8 @@ export class NotifyCenter extends LitElement {
   private phoneMq = window.matchMedia('(max-width: 767px)');
   private stop: (() => void) | null = null;
   private tickTimer = 0;
+  /** ROW-UNDER-FINGER-2880: a notification that comes in moves the rows; the rows are drawn by key, so an open menu stays with its own, and a press that was on its way does nothing */
+  private readonly settle = new PressSettle(this);
   private toastTimer = 0;
   private deepDone = false;
 
@@ -785,10 +789,15 @@ export class NotifyCenter extends LitElement {
       return html`<div class="nbody" data-center-state="empty"><div class="statebox"><span class="ring">${nIcon(empty ? 'bell' : 'filter', 32)}</span><b>${tr('אין התראות')}</b>${empty ? html`<p>${s.settings ? tr('{n} הימים האחרונים', { n: s.settings.retention_days }) : tr('הכול רגוע')}</p>` : nothing}</div></div>`;
     }
     const lay = layoutInbox(rows, s.now, s.tz);
-    const row = (n: Notification) => html`<notify-row .n=${n} .now=${s.now} .tz=${s.tz} .areas=${s.areas} ?selected=${this.detailId === n.id} @row-open=${(e: CustomEvent<{ id: string }>) => this.openRow(e.detail.id)} @row-action=${(e: CustomEvent<{ id: string; action: RowAction }>) => void this.doAction(e.detail.id, e.detail.action)}></notify-row>`;
+    this.settle.sync([...lay.pinned, ...lay.days.flatMap((g) => g.rows)].map((n) => n.id), `${this.filter}|${this.category ?? ''}`);
+    const row = (n: Notification) => html`<notify-row .n=${n} .now=${s.now} .tz=${s.tz} .areas=${s.areas} ?selected=${this.detailId === n.id} @row-open=${(e: CustomEvent<{ id: string }>) => this.openRow(e.detail.id)} @row-action=${(e: CustomEvent<{ id: string; action: RowAction; press: Event }>) => {
+      if (this.settle.late(e.detail.id, e.detail.press)) e.preventDefault();
+      else void this.doAction(e.detail.id, e.detail.action);
+    }}></notify-row>`;
+    const rowsOf = (list: readonly Notification[]) => repeat(list, (n) => n.id, row);
     return html`<div class="nbody" data-center-state="ready" data-center-list>
-      ${lay.pinned.length ? html`<div class="gh pin" data-group="pinned">${nIcon('siren')}${tr('דורש אישור')}<i></i></div>${lay.pinned.map(row)}` : nothing}
-      ${lay.days.map((g) => html`<div class="gh" data-group=${g.key}><span>${g.label}</span><i></i></div>${g.rows.map(row)}`)}
+      ${lay.pinned.length ? html`<div class="gh pin" data-group="pinned">${nIcon('siren')}${tr('דורש אישור')}<i></i></div>${rowsOf(lay.pinned)}` : nothing}
+      ${repeat(lay.days, (g) => g.key, (g) => html`<div class="gh" data-group=${g.key}><span>${g.label}</span><i></i></div>${rowsOf(g.rows)}`)}
       ${s.nextBefore ? html`<button type="button" class="btn sm more-btn" data-center-more @click=${() => void notifyStore.loadMore()}>${tr('טען עוד')}</button>` : nothing}
     </div>`;
   }

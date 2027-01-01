@@ -54,7 +54,7 @@ test('08:F23: the reminder log is paged on a desktop with the shared helper, and
   // CR-CMP2-TABLES-GENMAINT-2450: the rows are the shared sw-table's; each carries the measured-pages hook through its row hooks
   expect(log).toContain("'data-fit-item': true, 'data-maint-log-row': String(r.id)");
   expect(log).toContain('l.items.filter((_, i) => this.fit.shows(i))');
-  expect(log).toMatch(/this\.fit\.sync\(l\.items\.length, `\$\{this\.event\}\|/);
+  expect(log).toMatch(/this\.fit\.sync\(l\.items\.length, this\.event, /);
   expect(log).toContain('<sw-pager data-maint-log-pager');
   // the table sits in a <section> so that a later page draws the table head again (PageFit counts the head)
   expect(log).toMatch(/<section class="fitsec"><sw-table bare static-rows data-maint-log-table /);

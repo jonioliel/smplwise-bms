@@ -1,5 +1,6 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import '../../components/sw-icon';
 import '../../components/sw-segmented';
 import type { SegmentedChange } from '../../components/sw-segmented';
@@ -9,6 +10,7 @@ import '../../components/sw-table';
 import type { TableColumn } from '../../components/sw-table';
 import '../../components/sw-pager';
 import { PageFit } from '../../components/page-fit';
+import { PressSettle } from '../../components/press-settle';
 import '../../water/meter-card';
 import { describeError } from '../../api/client';
 import { readableAlerts, viewerNight, water, type EventsSummary, type LeakRules, type WaterEvent } from '../../api/water';
@@ -84,7 +86,10 @@ export class WaterAlertsPage extends LitElement {
    * room to spare). Back to false when the set changes or shrinks. */
   @state() private overflowing = false;
   /** UTIL-FOLLOWUPS-2580: the measured pages of the table card (keep the place on a poll, a resize and the older-alerts key) */
-  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { keep: true, content: true });
+  private fit = new PageFit(this, () => this.renderRoot.querySelector<HTMLElement>('[data-alerts-region]'), () => this.phase === 'ready' && this.items.length > 0 && this.overflowing, undefined, { content: true });
+
+  /** ROW-UNDER-FINGER-2880: an alert that comes in moves the rows; a press that was on its way acknowledges nothing else */
+  private readonly settle = new PressSettle(this);
 
   static styles = [waterCss, bubbleChrome, alertsPagesCss];
 
@@ -259,8 +264,8 @@ export class WaterAlertsPage extends LitElement {
   /** the acknowledge / snooze keys of an open alert (the phone row wraps them in its own .acts; the table's actions column packs them) */
   private actionKeys(e: WaterEvent) {
     if (e.closed_at || !this.access.ack) return nothing;
-    return html`${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${(ev: Event) => { ev.stopPropagation(); void this.act(() => water.ack(e.id), wt('acked')); }}>${wt('ack')}</sw-button>` : nothing}
-      ${e.can_snooze ? html`<water-snooze .settings=${this.snooze} ?disabled=${this.busy} @snooze=${(ev: CustomEvent<{ minutes: number | null }>) => this.snoozeEv(e, ev.detail.minutes)}></water-snooze>` : nothing}`;
+    return html`${e.can_ack ? html`<sw-button variant="primary" size="sm" data-ack ?disabled=${this.busy} @click=${(ev: Event) => { ev.stopPropagation(); if (!this.settle.late(e.id, ev)) void this.act(() => water.ack(e.id), wt('acked')); }}>${wt('ack')}</sw-button>` : nothing}
+      ${e.can_snooze ? html`<water-snooze .settings=${this.snooze} ?disabled=${this.busy} @click=${this.settle.keep(e.id)} @snooze=${(ev: CustomEvent<{ minutes: number | null }>) => this.snoozeEv(e, ev.detail.minutes)}></water-snooze>` : nothing}`;
   }
 
   render() {
@@ -275,6 +280,7 @@ export class WaterAlertsPage extends LitElement {
     const closedWeek = s?.closed_7d ?? 0;
     const rows = this.items;
     this.fit.sync(rows.length, this.filter);
+    this.settle.sync(rows.map((e) => e.id), this.filter);
     const more = this.cursor ? html`<sw-button size="sm" data-alerts-more ?disabled=${this.loadingMore} @click=${() => void this.loadMore()}>${wt('moreAlerts')}</sw-button>` : nothing;
     const pager = this.fit.on && (this.fit.pages > 1 || this.cursor)
       ? html`<span class="pg desk-only" data-alerts-pages>${this.cursor && this.fit.page === this.fit.pages ? more : nothing}${this.fit.pages > 1 ? html`<sw-pager data-alerts-pager .page=${this.fit.page} .pages=${this.fit.pages} @page-change=${(e: CustomEvent<{ page: number }>) => this.fit.go(e.detail.page)}></sw-pager>` : nothing}</span>`
@@ -304,7 +310,7 @@ export class WaterAlertsPage extends LitElement {
           .rowFocusable=${(r: Record<string, unknown>) => !r.closed_at}
           @row-select=${(ev: CustomEvent<{ row: Record<string, unknown> }>) => this.openMeter(ev.detail.row as unknown as WaterEvent)}></sw-table></section>
           ${this.cursor && !this.fit.on ? html`<div class="row more-row" data-alerts-more-row>${more}</div>` : nothing}</div>
-        <div class="list phone-only" style="flex-direction:column" data-alerts-rows>${rows.map((e) => html`<div class="li ${e.closed_at ? 'dis' : 'pick'}" role=${e.closed_at ? nothing : 'button'} tabindex=${e.closed_at ? nothing : 0} data-alert=${e.id} @click=${() => this.openMeter(e)} @keydown=${(ev: KeyboardEvent) => this.onKey(ev, e)}>
+        <div class="list phone-only" style="flex-direction:column" data-alerts-rows>${repeat(rows, (e) => e.id, (e) => html`<div class="li ${e.closed_at ? 'dis' : 'pick'}" role=${e.closed_at ? nothing : 'button'} tabindex=${e.closed_at ? nothing : 0} data-alert=${e.id} @click=${() => this.openMeter(e)} @keydown=${(ev: KeyboardEvent) => this.onKey(ev, e)}>
           <div class="grow"><div class="t1">${e.meter_name} · ${eventKindLabel(e.kind)}</div><div class="t2 wrap">${spotOf(e).name ?? ''} · ${wt('colSince')} <span class="num">${dm(e.opened_at)}</span> · ${eventValue(e)}</div></div>${eventChip(e)}${this.actions(e)}</div>`)}
           ${this.cursor ? html`<div class="row more-row">${more}</div>` : nothing}</div>`;
     return html`<div class="page fit" data-water="alerts" data-state=${rows.length ? 'ready' : 'empty'}>

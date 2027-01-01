@@ -37,11 +37,16 @@ const look = (page: Page, state: string) =>
     const all: Element[] = [];
     const walk = (r: Document | ShadowRoot) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
     walk(document);
-    type Holder = HTMLElement & { data: { alarm: object | null }; updateComplete: Promise<unknown> };
+    type Holder = HTMLElement & { data: { alarm: { state: string; available?: boolean } | null }; updateComplete: Promise<unknown> };
     const holders = all.filter((e) => /^HOME-(WIDGETS|AMBIENT-BAR)$/.test(e.tagName)) as Holder[];
-    for (const h of holders) if (h.data?.alarm) h.data = { ...h.data, alarm: { ...h.data.alarm, state: st, available: st !== 'unavailable' } };
-    await Promise.all(holders.map((h) => h.updateComplete));
-    for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+    // the screen above draws again whenever it likes and hands its own data down: the state is written until it is still there when the words were fitted
+    const theirs = () => holders.filter((h) => h.data?.alarm && h.data.alarm.state !== st);
+    for (let i = 0; i < 30 && (!i || theirs().length); i++) {
+      for (const h of theirs()) h.data = { ...h.data, alarm: { ...h.data.alarm, state: st, available: st !== 'unavailable' } };
+      await Promise.all(holders.map((h) => h.updateComplete));
+      for (let f = 0; f < 4; f++) await new Promise((r) => requestAnimationFrame(r));
+    }
+    if (theirs().length) throw new Error(`the state "${st}" did not stay on the screen`);
     const bad: string[] = [];
     let seen = 0;
     for (const h of holders) {

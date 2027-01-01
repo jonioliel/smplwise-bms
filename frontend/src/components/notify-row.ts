@@ -14,7 +14,7 @@ export type RowAction = 'read' | 'snooze' | 'snooze_morning' | 'ack' | 'open';
  * CR-018: one notification row of the center (the approved mockup): the severity bar, the pictogram ring with the folded count, the title with the
  * unread dot, "place · time" and one state tag (acknowledged by, resolved, snoozed until, delivery failed, held by quiet hours), and the ⋯ menu
  * (snooze 1 h / until the morning, acknowledge when permitted, mark read, open the device). The whole row opens the detail. Presentational: it
- * dispatches `row-open` {id} and `row-action` {id, action}; the center acts.
+ * dispatches `row-open` {id} and `row-action` {id, action, press}; the center acts, or refuses a press that was not for this row (the menu then stays open).
  */
 @customElement('notify-row')
 export class NotifyRow extends LitElement {
@@ -247,10 +247,10 @@ export class NotifyRow extends LitElement {
     `,
   ];
 
-  private emit(action: RowAction): void {
+  private emit(action: RowAction, press: Event): void {
+    if (!this.dispatchEvent(new CustomEvent('row-action', { detail: { id: this.n.id, action, press }, bubbles: true, composed: true, cancelable: true }))) return;
     this.menu = false;
     this.toggleAttribute('data-menu-open', false);
-    this.dispatchEvent(new CustomEvent('row-action', { detail: { id: this.n.id, action }, bubbles: true, composed: true }));
   }
 
   private onDoc = (e: Event) => {
@@ -284,11 +284,11 @@ export class NotifyRow extends LitElement {
   private renderMenu() {
     const a = rowActions(this.n, this.now);
     return html`<div class="pop" role="menu" data-row-menu>
-      ${a.snooze ? html`<button type="button" role="menuitem" data-row-act="snooze" @click=${() => this.emit('snooze')}>${nIcon('snooze')}${tr('השתק לשעה')}</button>` : nothing}
-      ${a.snoozeMorning ? html`<button type="button" role="menuitem" data-row-act="snooze_morning" @click=${() => this.emit('snooze_morning')}>${nIcon('moon')}${tr('עד הבוקר')}</button>` : nothing}
-      ${a.ack ? html`<button type="button" role="menuitem" data-row-act="ack" @click=${() => this.emit('ack')}>${nIcon('checkAll')}${tr('אישור')}</button>` : nothing}
-      ${a.read ? html`<button type="button" role="menuitem" data-row-act="read" @click=${() => this.emit('read')}>${nIcon('check')}${tr('סמן כנקרא')}</button>` : nothing}
-      ${a.open ? html`<hr /><button type="button" role="menuitem" data-row-act="open" @click=${() => this.emit('open')}>${nIcon('open')}${openLabel(this.n)}</button>` : nothing}
+      ${a.snooze ? html`<button type="button" role="menuitem" data-row-act="snooze" @click=${(e: Event) => this.emit('snooze', e)}>${nIcon('snooze')}${tr('השתק לשעה')}</button>` : nothing}
+      ${a.snoozeMorning ? html`<button type="button" role="menuitem" data-row-act="snooze_morning" @click=${(e: Event) => this.emit('snooze_morning', e)}>${nIcon('moon')}${tr('עד הבוקר')}</button>` : nothing}
+      ${a.ack ? html`<button type="button" role="menuitem" data-row-act="ack" @click=${(e: Event) => this.emit('ack', e)}>${nIcon('checkAll')}${tr('אישור')}</button>` : nothing}
+      ${a.read ? html`<button type="button" role="menuitem" data-row-act="read" @click=${(e: Event) => this.emit('read', e)}>${nIcon('check')}${tr('סמן כנקרא')}</button>` : nothing}
+      ${a.open ? html`<hr /><button type="button" role="menuitem" data-row-act="open" @click=${(e: Event) => this.emit('open', e)}>${nIcon('open')}${openLabel(this.n)}</button>` : nothing}
     </div>`;
   }
 

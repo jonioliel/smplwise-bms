@@ -11,6 +11,7 @@ import '../components/sw-toggle';
 import '../components/sw-icon';
 import '../components/sw-dropdown';
 import '../components/sw-checkbox';
+import { pageAfter } from '../components/fit-rows';
 import { toggled } from '../components/sw-toggle';
 import type { SegmentedChange } from '../components/sw-segmented';
 import type { DropdownChange } from '../components/sw-dropdown';
@@ -79,7 +80,8 @@ export class TenantsCommitteeItems extends LitElement {
   @state() private error = '';
   @state() private note = '';
   @state() private busy = false;
-  @state() private page = 1;
+  /** The item a person turned to (PAGE-KEEPS-ROW-2880: not a page, so a window of another height still shows it). */
+  @state() private first = 0;
   @state() private rows = itemRowsFor(900, false);
   @state() private openId = '';
   @state() private tab: 'request' | 'setting' = 'request';
@@ -167,7 +169,7 @@ export class TenantsCommitteeItems extends LitElement {
   updated(changed: PropertyValues<this>) {
     if (changed.has('buildingId')) {
       this.items = null;
-      this.page = 1;
+      this.first = 0;
       this.openId = '';
       this.exposing = false;
       void this.load();
@@ -175,8 +177,7 @@ export class TenantsCommitteeItems extends LitElement {
   }
 
   private fit() {
-    const next = itemRowsFor(window.innerHeight, isNarrow());
-    if (next !== this.rows) { this.rows = next; this.page = 1; }
+    this.rows = itemRowsFor(window.innerHeight, isNarrow());
   }
 
   private async load(poll = false) {
@@ -497,7 +498,7 @@ export class TenantsCommitteeItems extends LitElement {
         relay_ack: needsRelayConfirm(p.warnings) && this.relayChecked });
       this.exposing = false;
       this.note = tr('הפריט נחשף לוועד.');
-      this.page = 1;
+      this.first = 0;
     } catch (err) {
       this.dialogNote = describeError(err);
       if (err instanceof ApiError && err.code === 'schedule_changed') { this.exposeStep = 'bound'; this.preview = null; }
@@ -591,7 +592,7 @@ export class TenantsCommitteeItems extends LitElement {
     const items = this.items;
     if (!items) return html`<sw-state-panel state="loading" compact></sw-state-panel>`;
     const pages = Math.max(1, Math.ceil(items.length / this.rows));
-    const page = Math.min(this.page, pages);
+    const page = Math.min(pageAfter(this.first, 1, this.rows) + 1, pages);
     const shown = items.slice((page - 1) * this.rows, page * this.rows);
     const waiting = waitingCount(items);
     return html`<div class="bar">
@@ -601,7 +602,7 @@ export class TenantsCommitteeItems extends LitElement {
       </div>
       ${this.note ? html`<p class="note" role="status" data-items-note>${this.note}</p>` : nothing}
       ${items.length ? html`<ul data-item-list>${shown.map((it) => this.row(it))}</ul>
-        ${pages > 1 ? html`<sw-pager data-item-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.page = e.detail.page)}></sw-pager>` : nothing}`
+        ${pages > 1 ? html`<sw-pager data-item-pager .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => (this.first = (e.detail.page - 1) * this.rows)}></sw-pager>` : nothing}`
         : html`<sw-state-panel icon="lock" state="empty" compact data-items-state="empty" heading=${tr('אין פריטים חשופים')}
           hint=${this.can.expose ? tr('אפשר לחשוף שעה או משך של תזמון, בגבולות שתקבעו.') : tr('פריט שמנהל המערכת יחשוף יופיע כאן, עם הגבולות שלו.')}></sw-state-panel>`}
       ${this.itemDialog()}${this.exposeDialog()}`;

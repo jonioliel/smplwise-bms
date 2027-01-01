@@ -124,13 +124,15 @@ function demoBundle(floorId: string): MapBundle {
   };
 }
 
-export async function loadMap(floorId: string, draft = false, at?: string): Promise<MapBundle> {
+/** `own`: a request of its own (CallOptions): plain reads of one address that are on their way together share one answer, which may be of before the
+ * change that is asked about. */
+export async function loadMap(floorId: string, draft = false, at?: string, own = false): Promise<MapBundle> {
   if (!isApi()) return demoBundle(floorId);
   const q = new URLSearchParams();
   if (draft) q.set('draft', 'true');
   if (at) q.set('at', at);
   const qs = q.toString();
-  const m = await get<FloorMap>(path`floors/${floorId}/map` + (qs ? `?${qs}` : ''));
+  const m = await get<FloorMap>(path`floors/${floorId}/map` + (qs ? `?${qs}` : ''), { own });
   return {
     source: 'api',
     floorId: m.floor.id,

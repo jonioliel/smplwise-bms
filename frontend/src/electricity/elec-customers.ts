@@ -51,7 +51,7 @@ export class ElecCustomersPage extends ElecBase {
   /** CUSTOMER-CARD-2780: how many times the form over a customer's card saved: the card under it reads again. */
   @state() private saves = 0;
   /** CUSTOMER-CARD-2780: the list as it was left, for whoever comes back to it from a customer. */
-  private readonly listPlace: ListPlace = { show: 'all', query: '', page: 1 };
+  private readonly listPlace: ListPlace = { show: 'all', query: '', first: 0 };
   private shown = '';
   private numSeq = 0;
 

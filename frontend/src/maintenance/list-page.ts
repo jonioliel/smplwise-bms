@@ -366,7 +366,7 @@ export class MaintListPage extends LitElement {
     const n = kpiCounts(base);
     const rows = treeRows(list.filter((x) => applyFilter([x], { kpi: 'all', place: 'all', seg: this.seg, q: this.q }).shown.length), this.collapsed);
     const segs = segsOf(this.page, this.access.ticketsOn);
-    this.fit.sync(shown.length, `${this.page}|${shown.map((r) => r.id).join(',')}`);
+    this.fit.sync(shown.length, `${this.page}|${this.kpi}|${this.place}|${this.seg}|${this.q}`, shown.map((r) => r.id).join(','));
     return html`${this.top(list)}
       <div class="kpis" role="group" aria-label=${mt('kpiStatus')} data-maint-kpis>
         ${PAGE_KPIS[this.page].map((k) => html`<button type="button" class="kpi" data-k=${k.key} data-look=${k.key === 'all' ? nothing : k.key} aria-pressed=${String(this.kpi === k.key)} data-maint-kpi=${k.key}

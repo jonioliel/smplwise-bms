@@ -27703,5 +27703,213 @@
     "test_ids": [
       "AT-SPECS-SKIP-SILENT-2880-1"
     ]
+  },
+  {
+    "id": "R-RELEASE-2871-TRAIN-1",
+    "title": "Release 2.87.1: the train, its full gate and its publish",
+    "statement": "The full gate is green, or red and then green on what fell and on what the fixes touch; What is published is what was gated; The release notes are in Hebrew and in English",
+    "task_ids": [
+      "RELEASE-2871-TRAIN"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P1",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-RELEASE-2871-TRAIN-1"
+    ]
+  },
+  {
+    "id": "R-MAP-NEW-PLAN-2871-1",
+    "title": "A plan that is published while the map is being read is not missed",
+    "statement": "A plan that is published while the map reads its floor is not missed; the map reads its floor one reading at a time; it answers FLAKY-WALL-PLAN-2880",
+    "task_ids": [
+      "MAP-NEW-PLAN-2871"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-MAP-NEW-PLAN-2871-1"
+    ]
+  },
+  {
+    "id": "R-METER-PAGE-SPECS-2871-1",
+    "title": "The test of the page of a meter presses the tab of the chart",
+    "statement": "The test of the page of a meter presses the tabs that a tablet and a phone have; a test only",
+    "task_ids": [
+      "METER-PAGE-SPECS-2871"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-METER-PAGE-SPECS-2871-1"
+    ]
+  },
+  {
+    "id": "R-PAGE-FIT-SETTLES-2871-1",
+    "title": "The measured pages always come to rest",
+    "statement": "A list with pages whose height follows its own rows always comes to rest; since row 5 the external access screen, with technicians who wait and more than one page of grants, could go on measuring without an end. It was never in a published version, so the release message does not tell of it",
+    "task_ids": [
+      "PAGE-FIT-SETTLES-2871"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-FIT-SETTLES-2871-1"
+    ]
+  },
+  {
+    "id": "R-PAGE-KEEPS-ROW-2880-1",
+    "title": "The shared lists keep the row a person turned to",
+    "statement": "The shared lists with pages keep the row a person turned to when the window changes its size or rows come and go; the marked ticket stays the same ticket",
+    "task_ids": [
+      "PAGE-KEEPS-ROW-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PAGE-KEEPS-ROW-2880-1"
+    ]
+  },
+  {
+    "id": "R-PLACE-NAME-FLOORS-2880-1",
+    "title": "Who names a floor that is linked to no floor of the map",
+    "statement": "A floor of the home system that is linked to no floor of the map is named by the floors its rooms stand on; server code, no migration, no new text, no change of the API",
+    "task_ids": [
+      "PLACE-NAME-FLOORS-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-PLACE-NAME-FLOORS-2880-1"
+    ]
+  },
+  {
+    "id": "R-ROW-UNDER-FINGER-2880-1",
+    "title": "A press never acknowledges an alert that just came under the finger",
+    "statement": "In the water alerts, the generator alerts and the notification centre, a press right after the rows moved does not reach the alert that took the place of another one; the alert of a shift had this rule since 2.82 and now uses the shared one",
+    "task_ids": [
+      "ROW-UNDER-FINGER-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-ROW-UNDER-FINGER-2880-1"
+    ]
+  },
+  {
+    "id": "R-SCREEN-FIXES-2880-1",
+    "title": "Rows that stay when a screen is turned, a save without an answer, a sentence that was not true",
+    "statement": "Turning the device keeps the rows that were looked at on the shift screens; the editor of a schedule opens again after a save without an answer; the \"now\" screen of a shift always shows at least one person, and a handover that waits for the reader is said in every state of it; \"rings at night\" is said only when something can ring",
+    "task_ids": [
+      "SCREEN-FIXES-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SCREEN-FIXES-2880-1"
+    ]
+  },
+  {
+    "id": "R-SMALL-LEFTOVERS-2880-1",
+    "title": "The last row of the meter overview is whole on a wide touch screen",
+    "statement": "The last row of the meter overview is whole on a wide touch screen; a name of a floor or a room that holds only signs nobody can see is no name; the link of the electricity diagram keeps its width; the installation pages give the address with `#addon` and say that the recorder is set inside Arx (`DOCS-INSTALL-SOURCE-2880.md`)",
+    "task_ids": [
+      "SMALL-LEFTOVERS-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-SMALL-LEFTOVERS-2880-1"
+    ]
+  },
+  {
+    "id": "R-STEADY-SPECS-2880-1",
+    "title": "Specs that failed now and then beside other work",
+    "statement": "Three specs that failed now and then beside other work wait for what they press or measure; tests only",
+    "task_ids": [
+      "STEADY-SPECS-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-STEADY-SPECS-2880-1"
+    ]
+  },
+  {
+    "id": "R-TABLE-MARK-2880-1",
+    "title": "The mark of the keyboard in the shared table belongs to an item",
+    "statement": "The mark of the keyboard in the shared table stays on its item when a row comes in above it",
+    "task_ids": [
+      "TABLE-MARK-2880"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-TABLE-MARK-2880-1"
+    ]
+  },
+  {
+    "id": "R-BOARD-CLOCK-TEST-2871-1",
+    "title": "A test that compared two readings of the board fell when a second passed between them; a test only",
+    "statement": "A test that compared two readings of the board fell when a second passed between them; a test only",
+    "task_ids": [
+      "BOARD-CLOCK-TEST-2871"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-BOARD-CLOCK-TEST-2871-1"
+    ]
+  },
+  {
+    "id": "R-LANDING-KEEPS-CHOICE-2871-1",
+    "title": "A screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880; its document is `LANDING-KEEPS-CHOICE-2880.md`",
+    "statement": "A screen that is chosen while the settings are read stays, and the start screen does not take its place; it answers FLAKY-ARX-DEFAULT-2880; its document is `LANDING-KEEPS-CHOICE-2880.md`",
+    "task_ids": [
+      "LANDING-KEEPS-CHOICE-2871"
+    ],
+    "chapters": [],
+    "screens": [],
+    "phase": "V2",
+    "priority": "P2",
+    "status": "PLANNED",
+    "test_ids": [
+      "AT-LANDING-KEEPS-CHOICE-2871-1"
+    ]
   }
 ]

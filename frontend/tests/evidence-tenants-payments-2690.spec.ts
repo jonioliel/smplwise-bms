@@ -208,6 +208,25 @@ async function noScroll(page: Page) {
   expect(r.panels, 'no panel overflows').toEqual([]);
 }
 
+/** The demands are at rest: the page of them that was asked for last was read and is drawn, their list was measured at the size its panel has now,
+ * and a frame later that is still so. Until then the page before is on the screen: what is read from it, or clicked in it, belongs to another page. */
+async function fitted(page: Page) {
+  await expect.poll(() => scr(page).evaluate(async (host) => {
+    const el = host as HTMLElement & { updateComplete: Promise<boolean>; chargesFit: { of: string; busy: boolean }; listDone: number; seq: { list: number } };
+    const rest = () => {
+      const box = el.shadowRoot?.querySelector('[data-charges]')?.getBoundingClientRect();
+      return !!box && el.chargesFit.of.startsWith(`${Math.round(box.width)}x${Math.round(box.height)}|`) && !el.chargesFit.busy && el.listDone === el.seq.list;
+    };
+    const read = el.seq.list;
+    for (let i = 0; i < 2; i++) {
+      await el.updateComplete;
+      if (!rest()) return false;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    return rest() && el.seq.list === read;
+  }), { message: 'the demands are read and fit their panel', timeout: 15_000 }).toBe(true);
+}
+
 async function toUnit(page: Page) {
   if (isPhone(page)) await scr(page).locator('sw-segmented.steps').getByText('היחידה').click();
 }
@@ -273,13 +292,14 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
       const s = scr(page);
       const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
       const open_ = s.locator('[data-payments-picture]');
-      await settle(page);
+      await fitted(page);
       const per = (await ids()).length;
       expect(per).toBeLessThan(6);
       let seen = await ids();
       for (let i = 1; i < at; i++) {
         const last = seen[0];
         await s.locator('[data-charges] [data-pager-next]').click();
+        await fitted(page);
         await expect.poll(async () => (await ids())[0]).not.toBe(last);
         seen = await ids();
       }
@@ -288,7 +308,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
       await expect(open_).toHaveAttribute('data-payments-picture', chosen);
       for (const height of [590, 650, 900, 650]) {
         await page.setViewportSize({ width: 1366, height });
-        await page.waitForTimeout(700);
+        await fitted(page);
         expect(await ids(), `the first demand is seen at ${height}`).toContain(seen[0]);
         await expect(open_).toHaveAttribute('data-payments-picture', chosen);
       }
@@ -301,10 +321,11 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await page.setViewportSize({ width: 1366, height: 650 });
     const calls = await open(page, { many: true });
     const s = scr(page);
-    await settle(page);
+    await fitted(page);
     const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
     const first = (await ids())[0];
     await s.locator('[data-charges] [data-pager-next]').click();
+    await fitted(page);
     await expect.poll(async () => (await ids())[0]).not.toBe(first);
     const seen = await ids();
     const chosen = seen.at(-1)!;
@@ -319,7 +340,7 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     await card.locator('[data-means]').getByText('מזומן').click();
     await card.locator('input[data-reference]').fill('קבלה 77');
     await expect(s.locator('[data-notice]')).toHaveCount(0, { timeout: 10_000 });
-    await page.waitForTimeout(700);
+    await fitted(page);
     await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', chosen);
     await expect(card.locator('input[data-reference]')).toHaveValue('קבלה 77');
     expect((await ids())[0], 'the same page as before the notice').toBe(seen[0]);
@@ -333,9 +354,10 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
     await open(page, { many: true });
     const s = scr(page);
-    await settle(page);
+    await fitted(page);
     const ids = () => s.locator('[data-charges] [data-charge]').evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));
     await s.locator('[data-charges] [data-pager-next]').click();
+    await fitted(page);
     await expect(s.locator('[data-payments-picture]')).not.toHaveAttribute('data-payments-picture', 'ch-month');
     await expect(s.locator('[data-payments-picture]')).toHaveAttribute('data-payments-picture', (await ids())[0]);
     const closed = (await ids())[0];
@@ -350,13 +372,14 @@ test.describe('TENANTS-PAY-2690 the payments tab', () => {
     test.skip(isNarrow(page), 'the list of demands is a picker below 1100 px');
     const calls = await open(page, { many: true });
     const s = scr(page);
-    await settle(page);
+    await fitted(page);
     const rows = s.locator('[data-charges] [data-charge]');
     const per = await rows.count();
     const next = s.locator('[data-charges] [data-pager-next]');
     for (let left = 11 - per; left > 0; left -= per) {
       const first = await rows.first().getAttribute('data-charge');
       await next.click();
+      await fitted(page);
       await expect(rows.first()).not.toHaveAttribute('data-charge', first!);
     }
     const last = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-charge')!));

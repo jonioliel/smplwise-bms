@@ -37,7 +37,8 @@ export interface ListRow {
 export interface ListPlace {
   show: Show;
   query: string;
-  page: number;
+  /** The first row of the page he left. */
+  first: number;
   /** The tallest rows it has drawn: with them a page holds the same customers when he comes back. */
   tallest?: Map<string, { width: number; height: number }>;
 }
@@ -97,12 +98,12 @@ export class CustomerListView extends CustomerScreen {
     this.show = this.kept.show;
     this.query = this.kept.query;
     this.tallest = this.kept.tallest ??= this.tallest;
-    super.goTo('customers', this.kept.page);
+    super.goTo('customers', this.kept.first);
   }
 
-  protected goTo(id: string, page: number) {
-    super.goTo(id, page);
-    if (this.kept) Object.assign(this.kept, { show: this.show, query: this.query, page });
+  protected goTo(id: string, first: number) {
+    super.goTo(id, first);
+    if (this.kept) Object.assign(this.kept, { show: this.show, query: this.query, first });
   }
 
   private shown(): ListRow[] {
@@ -130,9 +131,9 @@ export class CustomerListView extends CustomerScreen {
     const phone = this.layout === 'phone';
     const options = [{ value: 'all', label: tr('הכול') }, ...(debts ? [{ value: 'debt', label: tr('עם חוב') }] : []), { value: 'free', label: free ? tr('בלי יחידה ({n})', { n: free }) : tr('בלי יחידה') }];
     const filter = html`<sw-segmented class="turn" size="sm" label=${tr('סינון')} .options=${options} .value=${this.show}
-      @change=${(e: CustomEvent<{ value: string }>) => { this.show = e.detail.value as Show; this.goTo('customers', 1); }}></sw-segmented>`;
+      @change=${(e: CustomEvent<{ value: string }>) => { this.show = e.detail.value as Show; this.goTo('customers', 0); }}></sw-segmented>`;
     const match = this.match ? html`<a class="btn ${phone ? 'sm' : ''}" data-open-match aria-label=${tr('התאמה לדיירים')} href=${this.match}><sw-icon name="link" size="16"></sw-icon><span class="say">${phone ? tr('התאמה') : tr('התאמה לדיירים')}</span></a>` : nothing;
-    return html`<div class="row"><input type="search" data-search aria-label=${tr('חיפוש לקוח')} placeholder=${tr('חיפוש לקוח')} .value=${this.query} @input=${(e: Event) => { this.query = (e.target as HTMLInputElement).value; this.goTo('customers', 1); }} />
+    return html`<div class="row"><input type="search" data-search aria-label=${tr('חיפוש לקוח')} placeholder=${tr('חיפוש לקוח')} .value=${this.query} @input=${(e: Event) => { this.query = (e.target as HTMLInputElement).value; this.goTo('customers', 0); }} />
         ${phone ? nothing : html`${filter}<span class="sp"></span>${match}`}
         ${this.create ? html`<a class="btn pri ${phone ? 'sm' : ''}" data-new-customer href=${this.create}>${tr('+ לקוח חדש')}</a>` : nothing}</div>
       ${phone ? html`<div class="row">${filter}<span class="sp"></span>${match}</div>` : nothing}

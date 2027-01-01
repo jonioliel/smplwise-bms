@@ -483,4 +483,6 @@ export const en = {
   'שני הכפתורים': 'Both buttons',
   'תחילת לחיצה': 'Press start',
   'לא ידוע אם התזמון נקבע. כדאי לבדוק ברשימה.': 'It is not known whether the schedule was set. Check the list.',
+  'השרת לא ענה בזמן, ולכן לא ידוע אם התזמון נשמר. אפשר לשמור שוב: לא ייווצר תזמון כפול.': 'The server did not answer in time, so it is not known whether the schedule was saved. You can save again: it will not make a second schedule.',
+  'השרת לא ענה בזמן, ולכן לא ידוע אם השינויים נשמרו. אפשר לשמור שוב.': 'The server did not answer in time, so it is not known whether the changes were saved. You can save again.',
 };

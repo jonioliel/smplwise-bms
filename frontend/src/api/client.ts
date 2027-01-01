@@ -399,10 +399,10 @@ function deadlineOf(init: RequestInit, timeoutMs: number | undefined): number {
 /** `timeoutMs`: CLIENT-RESILIENCE-2540 - this call's deadline (0 = none); a GET with its own deadline is never shared. A shared GET has
  * the default deadline, so a hung request settles (ApiUnreachable) and the next caller asks the server again - never one pending
  * promise for ever. */
-export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<T> {
+export async function api<T>(path: string, init: RequestInit = {}, timeoutMs?: number, own = false): Promise<T> {
   let res: RawReply;
   const ms = deadlineOf(init, timeoutMs);
-  if (shareable(init) && timeoutMs === undefined) {
+  if (!own && shareable(init) && timeoutMs === undefined) {
     const key = apiUrl(path);
     let pending = inflightGets.get(key);
     if (!pending || pending.writes !== writesSent) {
@@ -434,10 +434,12 @@ export interface CallOptions {
   signal?: AbortSignal;
   /** CLIENT-RESILIENCE-2540 (FC-05): the own deadline of this read, PUT or POST in ms (0 = none; a read has GET_DEADLINE_MS by default, a write none). */
   timeoutMs?: number;
+  /** MAP-NEW-PLAN-2871: a read of its own, never the answer of one that is on its way: asked for because something has just changed. */
+  own?: boolean;
 }
 const withSignal = (init: RequestInit, opts?: CallOptions): RequestInit => (opts?.signal ? { ...init, signal: opts.signal } : init);
 
-export const get = <T>(path: string, opts?: CallOptions) => api<T>(path, withSignal({}, opts), opts?.timeoutMs);
+export const get = <T>(path: string, opts?: CallOptions) => api<T>(path, withSignal({}, opts), opts?.timeoutMs, opts?.own);
 export const post = <T>(path: string, body?: unknown, opts?: CallOptions) =>
   api<T>(path, withSignal({ method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, opts), opts?.timeoutMs);
 export const patch = <T>(path: string, body: unknown, opts?: CallOptions) => api<T>(path, withSignal({ method: 'PATCH', body: JSON.stringify(body) }, opts));
@@ -451,7 +453,7 @@ export const upload = <T>(path: string, form: FormData) => api<T>(path, { method
 const FETCH_FAILURE = /fetch|network|load failed|offline/i;
 
 /** FC-08: a request that got no answer - not every TypeError (`undefined.x` inside a screen's load is a TypeError too). */
-function isNoConnection(err: unknown): boolean {
+export function isNoConnection(err: unknown): boolean {
   return err instanceof ApiUnreachable || (err instanceof TypeError && FETCH_FAILURE.test(err.message));
 }
 

@@ -148,7 +148,7 @@ export class McWhole extends LitElement {
     return html`<div class="top">${pick}
         <span class="count cut" data-count title=${count}>${count.split(/(\d+)/).map((x, i) => (i % 2 ? html`<b class="num">${x}</b>` : x))}</span>
         ${pages > 1 ? html`<span class="push cut" data-page-of title=${here} style="color:var(--sw-text)">${here}</span><sw-pager label=${dt('tree')} .page=${page} .pages=${pages} @page-change=${(e: CustomEvent<{ page: number }>) => go(this, { page: String(e.detail.page) })}></sw-pager>` : nothing}
-        <span data-tree-source class="src ${pages > 1 ? '' : 'push'}">${pages > 1 && this.layout === 'mid' ? nothing : html`<sw-icon name="info" size="14"></sw-icon><span class="cut">${mt('treeFrom')}</span>`}${change}</span></div>
+        <span data-tree-source class="src ${pages > 1 ? '' : 'push'}" ?data-alone=${pages > 1 && this.layout === 'mid'}>${pages > 1 && this.layout === 'mid' ? nothing : html`<sw-icon name="info" size="14"></sw-icon><span class="cut">${mt('treeFrom')}</span>`}${change}</span></div>
       <p class="sr" id="keys">${dt('keys')}</p>
       <div class="stage" data-stage @keydown=${this.onKey}>${fit ? this.stage(fit, page) : this.box.h ? list : nothing}</div>`;
   }

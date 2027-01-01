@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing, noChange, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { Directive, directive, PartType, type ElementPart, type PartInfo } from 'lit/directive.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { tr } from '../i18n/msg/components';
 import { cellClassOf, cellPartOf, groupSegments, headClassOf, rowAttrMap, rowFocusStep, rowReach, type CellKind, type RowAttrs } from './table-logic';
 
@@ -639,6 +640,16 @@ export class SwTable extends LitElement {
     const card = usesCardTemplate(this.columns);
     this.toggleAttribute('card-template', card);
     this.toggleAttribute('has-card-badge', card && this.columns.some((c) => c.card === 'badge'));
+    this.marked = (this.renderRoot as ShadowRoot | undefined)?.activeElement ?? null;
+  }
+
+  /** What had the focus before the drawing: a row that moved in the list loses it on the way and gets it back. */
+  private marked: Element | null = null;
+
+  protected updated() {
+    const at = this.marked;
+    this.marked = null;
+    if (at instanceof HTMLElement && at.isConnected && !(this.renderRoot as ShadowRoot).activeElement) at.focus({ preventScroll: true });
   }
 
   /** the class list of one cell: ltr, hideBelow, its place in the phone row template, its shared kinds (table-logic `cellClassOf`) */
@@ -694,6 +705,14 @@ export class SwTable extends LitElement {
     return html`<tr class="group" part="group-row" data-row-id=${String(row[this.rowKey] ?? '')} ${rowHooks(hooks ? hooks(row) : null)}><th class="grp" part="group" scope="rowgroup" colspan=${this.columns.length || 1}>${this.headingOf(row)}</th></tr>`;
   }
 
+  /** PAGE-KEEPS-ROW-2880: a row that is drawn again is the same element, wherever it is in the list now: the row (or the button in it) that has the focus never becomes
+   * another item when a row comes in above it, and Enter opens the item that is marked. Two rows with one key, or none, are told apart by their order. */
+  private dataRows(rows: readonly Record<string, unknown>[], card: boolean, focusable: boolean) {
+    const seen = new Map<string, number>();
+    const keys = rows.map((row) => { const id = String(row[this.rowKey] ?? ''), n = seen.get(id) ?? 0; seen.set(id, n + 1); return `${n}:${id}`; });
+    return repeat(rows, (_, i) => keys[i], (row) => this.dataRow(row, card, focusable));
+  }
+
   /** one data row: its hooks, the pick (a click, or Enter / Space when the rows are tab stops), the hover events */
   private dataRow(row: Record<string, unknown>, card: boolean, focusable: boolean) {
     const hooks = this.rowAttrs;
@@ -719,10 +738,10 @@ export class SwTable extends LitElement {
         </thead>
         ${groups
           ? groupSegments(this.rows, (r) => this.headingOf(r) !== null).map(
-              (seg) => html`<tbody>${seg.head ? this.groupRow(seg.head) : nothing}${seg.rows.map((row) => this.dataRow(row, card, focusable))}</tbody>`,
+              (seg) => html`<tbody>${seg.head ? this.groupRow(seg.head) : nothing}${this.dataRows(seg.rows, card, focusable)}</tbody>`,
             )
           : html`<tbody>
-              ${this.rows.map((row) => this.dataRow(row, card, focusable))}
+              ${this.dataRows(this.rows, card, focusable)}
             </tbody>`}
         ${hasFootRow(this.columns) ? html`<tfoot><tr part="foot-row">${this.columns.map((c) => this.footCell(c))}</tr></tfoot>` : nothing}
       </table>

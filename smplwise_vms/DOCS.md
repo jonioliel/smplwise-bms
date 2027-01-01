@@ -8,7 +8,8 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
 ## Installation
 
 1. Settings → Apps → App store → ⋮ → **Repositories** → paste
-   `https://github.com/jonioliel/smplwise-bms` → **Add**.
+   `https://github.com/jonioliel/smplwise-bms#addon` → **Add**. Keep the `#addon` suffix: it selects the branch that holds only
+   the app. Without it the store downloads the whole development repository, which is far larger and can fail.
 2. Install **SmplWise Arx**. The Supervisor builds the image locally (a few minutes on first install).
 3. Open the add-on **Configuration** tab:
    The configuration screen shows each option under a readable name and description (add-on folder `translations/en.yaml`, Hebrew in `translations/he.yaml`); below, each option is listed by its key, and the name the screen shows is:
@@ -43,7 +44,7 @@ scopes, and an audit log. Live video, playback and events arrive in the followin
      the audit log. Leave everything else empty for now if you only want to try the maps.
    - `nvr_host`, `nvr_http_port`, `nvr_rtsp_port`, `nvr_username` — **deprecated (CR-022)**: the
      NVR is now chosen and connected inside Arx (הגדרות › חיבורים, or the setup wizard's NVR step: choose the
-     NVR type - Hikvision, or "ללא NVR"; Provision-ISR is listed as coming soon, and Frigate until the option `frigate_enabled` is on - then address, ports,
+     NVR type - Hikvision, Provision-ISR, or "ללא NVR"; Frigate is listed as coming soon until the option `frigate_enabled` is on - then address, ports,
      user and password, test, save, restart). On the first start after the upgrade, values already present here
      are imported once into Arx and then ignored; the options themselves are never changed, so a downgrade keeps
      working. The keys stay for at least two releases. The NVR password is no longer an add-on option (it is entered in Arx and stored encrypted; the option was removed so Home Assistant does not flag it as an insecure secret). Prefer a dedicated non-admin NVR account; the connection
