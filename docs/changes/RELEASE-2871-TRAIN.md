@@ -1,7 +1,7 @@
 # RELEASE-2871-TRAIN - the train of 2.87.1
 
-Branch `pilot/TRAIN-2871`, made on `1dd9ec9386`, the head of the first full gate of 2.87.0. The correction of the one test that fell there (`592578b589`, a test only) is merge 563087b2d1. Plain merges only. Nothing of this branch is on GitHub before the publish.
-The built interface under `smplwise_vms/www/` is the one of 2.87.0. The one of 2.87.1 is built on the server at the cut.
+Branch `pilot/TRAIN-2871`, made on `1dd9ec9386`, the head of the first full gate of 2.87.0. The correction of the one test that fell there (`592578b589`, a test only) is merge 563087b2d1. Plain merges only. On 2027-01-01 at 01:43 a preparation script pushed the branch to GitHub at `86bc2af2e3`, before the publish and by mistake; it stays there as it is, and what came after it reached the test server only as a private bundle.
+The built interface under `smplwise_vms/www/` was built on the test server from `ae1181d71c`, in commit `9cdbafd9b9`. The gate tested `ff99140565`, which changes one file of test data after it: the simulated people have their periods relative to today, because one of them ended on 2027-01-01.
 
 ## 0. In the train
 
@@ -77,10 +77,10 @@ Not decided.
 - [x] `landing-keeps-choice-2880` on the three sizes, `evidence-arx-admin-default` on its fixture server and `unit-operate-once-2850` ran on the server in the round
 - [x] `unit-meters-touch-rows-2880`, `unit-meters-width-pages-2820`, `unit-schedule-target-langs-2870` and `test_place_names_2860.py` ran on the server in the round, on the merged tree (SMALL-LEFTOVERS-2880)
 - [x] `unit-row-under-finger-2880` ran on the three sizes on the server in the round, on the merged tree, before everything else
-- [ ] `unit-meter-control-pages-2780` ran on the invented building on the three sizes in the round (METER-PAGE-SPECS-2871); the style check of its last wording was NOT_RUN on the branch, and `lint` of the round reads it
+- [x] `unit-meter-control-pages-2780` ran on the invented building on the three sizes in the round (METER-PAGE-SPECS-2871); the style check of its last wording was NOT_RUN on the branch, and `lint` of the round reads it
 - [x] `evidence-map-live-2820` on the three sizes, `evidence-plan-stills` on a development server, and the 73 specs of the map and of the wall display that did not run on the desktop on the branch ran in the round (MAP-NEW-PLAN-2871)
 - [x] the line about the languages (`SMALL-LEFTOVERS-2880.md`, the last part) is taken out of the release message of 2.87.1; the owner is asked about it by itself
-- [ ] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
+- [x] the five specs of the permissions and the server part of `evidence-alarm` ran in the round, and again on the gated commit before the publish (SPECS-SKIP-SILENT-2880)
 - [x] the section of 2.87.1 in the changelog
 - [x] the guide, its known limits, and `GUIDE_ALL_HE.html`
 
@@ -144,4 +144,18 @@ On 8ab9c7b6ac, the merged train with 2.87.0 and row 12, in a tree of its own:
 | the 92 specs that open a screen with pages of this kind, tablet; phone | 830 passed; 844 passed |
 | the same, desktop | 1,024 passed, 2 failed: `evidence-system-multimedia` and `evidence-nn1-p2`, time ran out under the load. Alone, twice: passed |
 
-What ended after this was written, and what did not run, is in section 8.
+On 9cdbafd9b9, the version with its built interface:
+
+| What | Result |
+|---|---|
+| the static checks, the types, the style of 61 files, the ratchets, the registry, the release check, the three scans | PASS |
+| the server tests of water; the changed server tests; the changed unit specs; those on the phone project | 140 passed, 1 skipped; 132 passed; 185 passed; 185 passed |
+| the pictures; the matrix of looks | 590 passed; 75 passed |
+| the invented building, desktop; tablet; phone | 63 passed, 1 failed; 63 passed; 67 passed. What fell is `meter-sum-settings-2800`, on the development server only, and it falls the same way on 1dd9ec9386 |
+| the second half of the pages that only show something of the change, tablet; phone | 744 passed; 867 passed |
+| the pages of the development server, desktop | the first 280 of 622 without a failure, then stopped for its length; the second half 260 passed, 33 skipped; about 30 did not run here |
+
+The nightly of 2027-01-01 on 2.87.0 fell in one place, `evidence-wiskey-people`: a simulated person's period ended on that day. ff99140565 counts those periods from today; no code of the product changed.
+On ff99140565: the group of the simulated access system that the gate runs, 22 passed and 15 skipped, and the one without a home system, 5 passed; then again the static checks, the types, the style, the ratchets, the registry, the water tests (140 passed, 1 skipped), the unit specs on the phone (185 passed) and the three scans: PASS.
+
+The full gate, and what did not run, is in section 8.
