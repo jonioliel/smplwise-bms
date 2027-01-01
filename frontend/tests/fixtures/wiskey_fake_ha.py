@@ -285,6 +285,14 @@ def assignment(sid: str, enabled: bool, locks: list[int], sync_state: str, revis
     }
 
 
+TODAY = datetime.datetime.now(datetime.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _day(days: int) -> str:
+    """Midnight UTC, `days` from the day the fixture started. A fixed "upcoming" date begins one day: on 2027-01-01 u007's did, and the specs fell."""
+    return (TODAY + datetime.timedelta(days=days)).isoformat()
+
+
 def person(n: int) -> dict[str, Any]:
     """Person number `n` (0-based): id u001..., employee number 1000 + n, a name from the two lists (10 x 13 are
     coprime, so 130 distinct names; a few Hebrew), a phone (+97250 + 7 digits), a card on every 3rd, a PIN on every
@@ -292,7 +300,7 @@ def person(n: int) -> dict[str, Any]:
     assignments by n % 4: gate + lobby synced / gate pending / lobby synced + store offline / none (and every 8th of
     the "none" group an office assignment that is disabled and in error); groups on n % 5 == 0 / 1."""
     name = HEBREW_NAMES.get(n, f"{FIRST_NAMES[n % len(FIRST_NAMES)]} {LAST_NAMES[n % len(LAST_NAMES)]}")
-    validity = {3: ("2025-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"), 6: ("2027-01-01T00:00:00+00:00", "2028-01-01T00:00:00+00:00"), 9: ("2026-01-01T00:00:00+00:00", "2027-12-31T00:00:00+00:00")}.get(n % 10, (None, None))
+    validity = {3: (_day(-730), _day(-365)), 6: (_day(365), _day(730)), 9: (_day(-365), _day(365))}.get(n % 10, (None, None))
     revision = 1
     kind = n % 4
     if kind == 0:
